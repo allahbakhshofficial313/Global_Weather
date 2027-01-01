@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Weather App</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: linear-gradient(135deg, #1d2671, #c33764);
+        }
+
+        .weather-card {
+            width: 100%;
+            max-width: auto;
+            padding: 40px;
+            border-radius: 22px;
+            text-align: center;
+            color: white;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.25);
+        }
+
+        h1 {
+            margin-bottom: 25px;
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 25px;
+        }
+
+        .search {
+            display: flex;
+            gap: 8px;
+        }
+
+        input {
+            width: 100%;
+            min-width: 0;
+            padding: 13px;
+            border: none;
+            outline: none;
+            border-radius: 10px;
+            font-size: 15px;
+        }
+
+        button {
+            padding: 12px 15px;
+            border: none;
+            border-radius: 10px;
+            background: #ffcc70;
+            color: #222;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #ffb84d;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        .suggestions {
+            position: absolute;
+            top: calc(100% + 5px);
+            left: 0;
+            right: 0;
+            max-height: 230px;
+            overflow-y: auto;
+            background: white;
+            color: #222;
+            border-radius: 10px;
+            text-align: left;
+            z-index: 20;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .suggestion-item {
+            padding: 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        .suggestion-item:hover,
+        .suggestion-item:focus {
+            background: #edf2ff;
+            outline: none;
+        }
+
+        .suggestions:empty {
+            display: none;
+        }
+
+        #icon {
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            font-size: 65px;
+            margin: 5px 0;
+        }
+
+        #city {
+            font-size: 23px;
+            overflow-wrap: anywhere;
+        }
+
+        #temperature {
+            font-size: 48px;
+            margin: 12px 0;
+        }
+
+        #description {
+            text-transform: capitalize;
+            margin-bottom: 25px;
+        }
+
+        .details {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .detail {
+            flex: 1;
+            padding: 17px 8px;
+            border-radius: 13px;
+            background: rgba(255, 255, 255, 0.13);
+        }
+
+        .detail p {
+            margin: 8px 0;
+            font-size: 14px;
+        }
+
+        #message {
+            margin-top: 20px;
+            min-height: 18px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        @media (max-width: 380px) {
+            .weather-card {
+                padding: 20px;
+            }
+
+            .details {
+                gap: 7px;
+            }
+
+            .detail {
+                padding: 12px 5px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="weather-card">
+        <h1>Global Weather</h1>
+
+        <div class="search-box">
+            <div class="search">
+                <input type="text" id="cityInput" placeholder="Search any city worldwide..." autocomplete="off"
+                    aria-label="Search city" aria-controls="suggestions">
+
+                <button id="searchBtn" type="button">
+                    Search
+                </button>
+            </div>
+
+            <div id="suggestions" class="suggestions" role="listbox"></div>
+        </div>
+
+        <div id="icon">🌍</div>
+
+        <h2 id="city">Search a city</h2>
+        <h3 id="temperature">-- °C</h3>
+        <p id="description">Weather condition</p>
+
+        <div class="details">
+            <div class="detail">
+                <span>💧</span>
+                <p>Humidity</p>
+                <strong id="humidity">--%</strong>
+            </div>
+
+            <div class="detail">
+                <span>💨</span>
+                <p>Wind Speed</p>
+                <strong id="wind">-- m/s</strong>
+            </div>
+        </div>
+
+        <p id="message" role="status">
+            Type a city name to see suggestions.
+        </p>
+        <p id="message" role="status">
+            Thankyou for using app. Regards, Allah Bakhsh.
+        </p>
+    </main>
+
+    <script>
+        // Putt your valid OpenWeather API key here.
+        const API_KEY = "YOUR_API_KEY";
+
+        const cityInput = document.getElementById("cityInput");
+        const searchBtn = document.getElementById("searchBtn");
+        const suggestionsBox = document.getElementById("suggestions");
+        const message = document.getElementById("message");
+
+        let searchTimer;
+        let suggestionRequest = 0;
+
+        const weatherIcons = {
+            clear: "☀️",
+            clouds: "☁️",
+            rain: "🌧️",
+            drizzle: "🌦️",
+            thunderstorm: "⛈️",
+            snow: "❄️",
+            mist: "🌫️",
+            fog: "🌫️",
+            haze: "🌫️",
+            smoke: "🌫️",
+            dust: "🌫️",
+            sand: "🌫️",
+            tornado: "🌪️"
+        };
+
+        function showMessage(text) {
+            message.textContent = text;
+        }
+
+        function clearSuggestions() {
+            suggestionsBox.replaceChildren();
+        }
+
+        function checkApiKey() {
+            if (!API_KEY || API_KEY === "YOUR_API_KEY") {
+                showMessage("Please add your OpenWeather API key in the code.");
+                return false;
+            }
+
+            return true;
+        }
+
+        // Typing ke waqt city suggestions load karein.
+        cityInput.addEventListener("input", function () {
+            clearTimeout(searchTimer);
+
+            const query = cityInput.value.trim();
+            const requestId = ++suggestionRequest;
+
+            clearSuggestions();
+
+            if (query.length < 2) {
+                showMessage("Type at least 2 letters for suggestions.");
+                return;
+            }
+
+            if (!checkApiKey()) return;
+
+            searchTimer = setTimeout(() => {
+                getSuggestions(query, requestId);
+            }, 400);
+        });
+
+        async function getSuggestions(query, requestId) {
+            const url =
+                `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=7&appid=${API_KEY}`;
+
+            try {
+                const response = await fetch(url);
+                const cities = await response.json();
+
+                // Purani request ka result show na karein.
+                if (requestId !== suggestionRequest) return;
+
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        showMessage("API key invalid or not activated.");
+                    } else {
+                        showMessage("Unable to load suggestions.");
+                    }
+                    return;
+                }
+
+                clearSuggestions();
+
+                if (!cities.length) {
+                    showMessage("No matching cities found.");
+                    return;
+                }
+
+                cities.forEach(city => {
+                    const item = document.createElement("div");
+                    item.className = "suggestion-item";
+                    item.setAttribute("role", "option");
+                    item.tabIndex = 0;
+
+                    const locationParts = [
+                        city.name,
+                        city.state,
+                        city.country
+                    ].filter(Boolean);
+
+                    item.textContent = locationParts.join(", ");
+
+                    function selectCity() {
+                        clearTimeout(searchTimer);
+                        suggestionRequest++;
+                        clearSuggestions();
+
+                        cityInput.value = locationParts.join(", ");
+
+                        getWeatherByCoordinates(
+                            city.lat,
+                            city.lon
+                        );
+                    }
+
+                    item.addEventListener("click", selectCity);
+
+                    item.addEventListener("keydown", event => {
+                        if (event.key === "Enter") {
+                            selectCity();
+                        }
+                    });
+
+                    suggestionsBox.appendChild(item);
+                });
+
+                showMessage("Select a city from the suggestions.");
+            } catch (error) {
+                if (requestId === suggestionRequest) {
+                    showMessage("Network error. Please try again.");
+                }
+            }
+        }
+
+        // Search button ya Enter se city search karein.
+        searchBtn.addEventListener("click", searchCity);
+
+        cityInput.addEventListener("keydown", function (event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                searchCity();
+            }
+
+            if (event.key === "Escape") {
+                clearSuggestions();
+            }
+        });
+
+        document.addEventListener("click", function (event) {
+            if (!event.target.closest(".search-box")) {
+                clearSuggestions();
+            }
+        });
+
+        async function searchCity() {
+            const query = cityInput.value.trim();
+
+            if (!query) {
+                showMessage("Please enter a city name.");
+                return;
+            }
+
+            if (!checkApiKey()) return;
+
+            clearTimeout(searchTimer);
+            suggestionRequest++;
+            clearSuggestions();
+
+            // Agar exact suggestion select ki gayi thi,
+            // to uske coordinates se weather already load hota hai.
+            // Normal typed text ko geocoding se search karein.
+            searchBtn.disabled = true;
+            showMessage("Searching for city...");
+
+            try {
+                const url =
+                    `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=1&appid=${API_KEY}`;
+
+                const response = await fetch(url);
+                const cities = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        response.status === 401
+                            ? "Invalid API key or key not activated."
+                            : "Unable to search for this city."
+                    );
+                }
+
+                if (!cities.length) {
+                    showMessage("City not found. Try another name.");
+                    return;
+                }
+
+                await getWeatherByCoordinates(
+                    cities[0].lat,
+                    cities[0].lon
+                );
+            } catch (error) {
+                showMessage(error.message || "Network error. Try again.");
+            } finally {
+                searchBtn.disabled = false;
+            }
+        }
+
+        // Coordinates se exact selected city ka weather lein.
+        async function getWeatherByCoordinates(lat, lon) {
+            if (!checkApiKey()) return;
+
+            showMessage("Loading weather...");
+
+            try {
+                const url =
+                    `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`;
+
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        response.status === 401
+                            ? "API key invalid or not activated."
+                            : data.message || "Weather unavailable."
+                    );
+                }
+
+                document.getElementById("city").textContent =
+                    `${data.name}, ${data.sys.country}`;
+
+                document.getElementById("temperature").textContent =
+                    `${Math.round(data.main.temp)} °C`;
+
+                document.getElementById("description").textContent =
+                    data.weather[0].description;
+
+                document.getElementById("humidity").textContent =
+                    `${data.main.humidity}%`;
+
+                document.getElementById("wind").textContent =
+                    `${data.wind.speed} m/s`;
+
+                const condition =
+                    data.weather[0].main.toLowerCase();
+
+                document.getElementById("icon").textContent =
+                    weatherIcons[condition] || "🌤️";
+
+                showMessage("Weather updated successfully.");
+            } catch (error) {
+                showMessage(error.message || "Network error. Please try again.");
+            }
+        }
+    </script>
+</body>
+
+</html>
